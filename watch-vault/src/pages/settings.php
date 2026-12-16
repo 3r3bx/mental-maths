@@ -6,6 +6,7 @@ function page_settings(): void
 {
     $stats = [
         'Watches'  => (int)val('SELECT COUNT(*) FROM watches'),
+        'Folders'  => (int)val('SELECT COUNT(*) FROM folders'),
         'Brands'   => (int)val('SELECT COUNT(*) FROM brands'),
         'Photos'   => (int)val('SELECT COUNT(*) FROM watch_images'),
     ];
@@ -35,7 +36,7 @@ function page_settings(): void
 
     <section class="panel">
       <h2>Back up or move</h2>
-      <p>The export holds everything: watches, brands, history, timelines, sources, tags and every photo at full size. Import it into another copy of Watch Vault, on any server, with SQLite or MySQL.</p>
+      <p>The export holds everything: folders and their pages, watches, brands, history, timelines, sources, tags and every photo at full size. Import it into another copy of Watch Vault, on any server, with SQLite or MySQL.</p>
       <p><a class="btn" href="?p=export">Download export</a></p>
       <form method="post" action="?p=import" enctype="multipart/form-data" class="stack" data-confirm="Import this file? Watches already in this vault are skipped.">
         <?= csrf_field() ?>
@@ -70,7 +71,7 @@ function action_import(): void
     }
     try {
         $s = import_file($f['tmp_name']);
-        flash(sprintf('Imported %d watches, %d photos and %d new brands.%s', $s['watches'], $s['images'], $s['brands'],
+        flash(sprintf('Imported %d watches, %d photos, %d new folders and %d new brands.%s', $s['watches'], $s['images'], $s['folders'], $s['brands'],
             $s['skipped'] ? " Skipped {$s['skipped']} already here." : ''));
         foreach (array_slice($s['image_errors'], 0, 10) as $e) {
             flash($e, 'error');

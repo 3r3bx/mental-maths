@@ -2,11 +2,11 @@
 declare(strict_types=1);
 defined('WV') or exit;
 
-function page_start(string $title, string $active = ''): void
+function page_start(string $title, string $active = '', array $ctx = []): void
 {
     $app = config()['app_name'];
     $nav = [
-        'list'     => 'Collection',
+        'list'     => 'All watches',
         'brands'   => 'Brands',
         'settings' => 'Settings',
     ];
@@ -23,6 +23,7 @@ function page_start(string $title, string $active = ''): void
 <body>
 <?php if (logged_in()): ?>
 <header class="top">
+  <button type="button" class="side-toggle" aria-controls="side" aria-expanded="false" data-side-toggle><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h4l2 2h7A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z"/></svg><span>Folders</span></button>
   <a class="brandmark" href="?p=list"><img src="assets/icon.svg" alt="" width="28" height="28"><span><?= h($app) ?></span></a>
   <form class="search" action="" method="get" role="search">
     <input type="hidden" name="p" value="list">
@@ -35,6 +36,11 @@ function page_start(string $title, string $active = ''): void
     <a class="btn btn-small" href="?p=new">+ Add watch</a>
   </nav>
 </header>
+<div class="shell">
+<aside class="side" id="side" aria-label="Folders"><?= render_folder_tree((int)($ctx['folder'] ?? 0), (int)($ctx['watch'] ?? 0)) ?></aside>
+<div class="side-scrim" data-side-toggle></div>
+<?php else: ?>
+<div class="shell solo">
 <?php endif; ?>
 <main class="wrap">
 <?php foreach (take_flash() as [$kind, $msg]): ?>
@@ -47,6 +53,7 @@ function page_end(): void
 {
     ?>
 </main>
+</div>
 <script src="assets/app.js?v=<?= h(WV_VERSION) ?>"></script>
 </body>
 </html>

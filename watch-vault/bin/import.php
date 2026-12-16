@@ -22,7 +22,7 @@ try {
     fwrite(STDERR, 'Nothing was imported: ' . $e->getMessage() . "\n");
     exit(1);
 }
-printf("Imported %d watches, %d photos, %d new brands. Skipped %d already present.\n", $s['watches'], $s['images'], $s['brands'], $s['skipped']);
+printf("Imported %d watches, %d photos, %d new folders, %d new brands. Skipped %d already present.\n", $s['watches'], $s['images'], $s['folders'], $s['brands'], $s['skipped']);
 foreach ($s['image_errors'] as $e) {
     fwrite(STDERR, "Photo not imported: $e\n");
 }

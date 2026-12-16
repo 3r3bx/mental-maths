@@ -104,6 +104,28 @@ function migrate(PDO $pdo): void
         save_schema_setting($pdo, 'schema_version', '1');
     }
 
+    if ($version < 2) {
+        // Folders: a tree of wiki pages that holds watches and other folders.
+        $pdo->exec("CREATE TABLE IF NOT EXISTS folders (
+            id $pk,
+            parent_id $ref NULL,
+            name VARCHAR(160) NOT NULL,
+            body $text NULL,
+            created_at VARCHAR(19) NOT NULL,
+            updated_at VARCHAR(19) NOT NULL,
+            FOREIGN KEY (parent_id) REFERENCES folders(id) ON DELETE SET NULL
+        )$tail");
+        $pdo->exec('CREATE INDEX idx_folders_parent ON folders (parent_id)');
+        if ($my) {
+            $pdo->exec('ALTER TABLE watches ADD COLUMN folder_id INT UNSIGNED NULL,
+                ADD CONSTRAINT fk_watches_folder FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE SET NULL');
+        } else {
+            $pdo->exec('ALTER TABLE watches ADD COLUMN folder_id INTEGER NULL REFERENCES folders(id) ON DELETE SET NULL');
+            $pdo->exec('CREATE INDEX idx_watches_folder ON watches (folder_id)');
+        }
+        save_schema_setting($pdo, 'schema_version', '2');
+    }
+
     // Add a column for every spec field that doesn't have one yet.
     $signature = sha1(implode(',', array_keys(watch_fields())));
     $get->execute(['fields_signature']);

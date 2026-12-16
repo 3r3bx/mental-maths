@@ -85,7 +85,7 @@ function watch_text_fields(): array
 {
     return [
         'summary' => ['label' => 'Summary', 'hint' => 'A sentence or two: what this watch is and why it matters.', 'rows' => 3],
-        'history' => ['label' => 'History', 'hint' => 'The story of the model: origins, generations, famous wearers. Blank line = new paragraph; "- " for lists; **bold**; links are clickable.', 'rows' => 10],
+        'history' => ['label' => 'History', 'hint' => 'The story of the model: origins, generations, famous wearers. Blank line = new paragraph; "- " for lists; **bold**; [[Name]] links to a folder or watch.', 'rows' => 10],
         'notes'   => ['label' => 'Notes', 'hint' => 'Anything else: buying tips, quirks, what to check, your impressions.', 'rows' => 6],
     ];
 }

@@ -16,17 +16,24 @@ function export_all(callable $write): void
 {
     $line = fn(array $r) => $write(json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
 
-    $line(['type' => 'header', 'app' => 'watch-vault', 'format' => 1, 'version' => WV_VERSION, 'exported_at' => date('c')]);
+    $line(['type' => 'header', 'app' => 'watch-vault', 'format' => 2, 'version' => WV_VERSION, 'exported_at' => date('c')]);
 
     foreach (all('SELECT name, country, founded, website, summary, history, created_at, updated_at FROM brands ORDER BY name') as $b) {
         $line(['type' => 'brand'] + $b);
+    }
+
+    // Folders, parents before children.
+    foreach (folder_flat() as $f) {
+        $row = one('SELECT id, parent_id, name, body, created_at, updated_at FROM folders WHERE id = ?', [$f['id']]);
+        $line(['type' => 'folder', 'id' => (int)$row['id'], 'parent' => $row['parent_id'] === null ? null : (int)$row['parent_id'],
+            'name' => $row['name'], 'body' => $row['body'], 'created_at' => $row['created_at'], 'updated_at' => $row['updated_at']]);
     }
 
     $cols = implode(', ', array_map(fn($c) => "w.$c", array_merge(array_keys(watch_fields()), array_keys(watch_text_fields()))));
     $ids = array_column(all('SELECT id FROM watches ORDER BY id'), 'id');
     foreach ($ids as $id) {
         $id = (int)$id;
-        $w = one("SELECT w.id, w.uid, w.status, w.created_at, w.updated_at, b.name AS brand, $cols
+        $w = one("SELECT w.id, w.uid, w.folder_id AS folder, w.status, w.created_at, w.updated_at, b.name AS brand, $cols
                   FROM watches w LEFT JOIN brands b ON b.id = w.brand_id WHERE w.id = ?", [$id]);
         $w['tags'] = watch_tags($id);
         $w['events'] = all('SELECT happened, title, details FROM watch_events WHERE watch_id = ? ORDER BY id', [$id]);
@@ -83,8 +90,9 @@ function import_file(string $path): array
     $close = function_exists('gzopen') ? 'gzclose' : 'fclose';
     @set_time_limit(0);
 
-    $stats = ['brands' => 0, 'watches' => 0, 'skipped' => 0, 'images' => 0, 'image_errors' => []];
+    $stats = ['folders' => 0, 'brands' => 0, 'watches' => 0, 'skipped' => 0, 'images' => 0, 'image_errors' => []];
     $map = [];       // watch id in the file => new id here (null = skipped)
+    $fmap = [];      // folder id in the file => folder id here
     $stamps = [];    // new id => updated_at from the file
     $fields = array_keys(watch_fields());
     $texts = array_keys(watch_text_fields());
@@ -127,6 +135,27 @@ function import_file(string $path): array
                         }
                     }
                 }
+            } elseif ($r['type'] === 'folder') {
+                // Same name in the same place = the same folder: reuse it.
+                $parent = $r['parent'] === null ? null : ($fmap[(int)$r['parent']] ?? null);
+                $name = mb_substr(trim((string)($r['name'] ?? '')), 0, 160);
+                if ($name === '') {
+                    continue;
+                }
+                $existing = $parent === null
+                    ? one('SELECT id, body FROM folders WHERE parent_id IS NULL AND LOWER(name) = LOWER(?)', [$name])
+                    : one('SELECT id, body FROM folders WHERE parent_id = ? AND LOWER(name) = LOWER(?)', [$parent, $name]);
+                if ($existing) {
+                    $fmap[(int)$r['id']] = (int)$existing['id'];
+                    if (trim((string)$existing['body']) === '' && !empty($r['body'])) {
+                        q('UPDATE folders SET body = ? WHERE id = ?', [(string)$r['body'], (int)$existing['id']]);
+                    }
+                } else {
+                    q('INSERT INTO folders (parent_id, name, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+                        [$parent, $name, $r['body'] ?? null, $r['created_at'] ?? now(), $r['updated_at'] ?? now()]);
+                    $fmap[(int)$r['id']] = (int)db()->lastInsertId();
+                    $stats['folders']++;
+                }
             } elseif ($r['type'] === 'watch') {
                 $src = (int)$r['id'];
                 $uid = (string)($r['uid'] ?? new_uid());
@@ -135,8 +164,8 @@ function import_file(string $path): array
                     $stats['skipped']++;
                     continue;
                 }
-                $cols = ['uid', 'brand_id', 'status', 'created_at', 'updated_at'];
-                $vals = [$uid, brand_id_for((string)($r['brand'] ?? '')), isset(statuses()[$r['status'] ?? '']) ? $r['status'] : 'research',
+                $cols = ['uid', 'folder_id', 'brand_id', 'status', 'created_at', 'updated_at'];
+                $vals = [$uid, isset($r['folder']) ? ($fmap[(int)$r['folder']] ?? null) : null, brand_id_for((string)($r['brand'] ?? '')), isset(statuses()[$r['status'] ?? '']) ? $r['status'] : 'research',
                     $r['created_at'] ?? now(), $r['updated_at'] ?? now()];
                 foreach (array_merge($fields, $texts) as $k) {
                     if (array_key_exists($k, $r)) {

@@ -74,6 +74,34 @@
     });
   });
 
+  // Folder tree: drawer on small screens, remember which folders are open.
+  document.querySelectorAll('[data-side-toggle]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var open = document.body.classList.toggle('side-open');
+      document.querySelectorAll('button[data-side-toggle]').forEach(function (t) { t.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+    });
+  });
+  var KEY = 'watchvault-open-folders';
+  var openSet = {};
+  try { (JSON.parse(localStorage.getItem(KEY)) || []).forEach(function (id) { openSet[id] = true; }); } catch (e) {}
+  var nodes = document.querySelectorAll('.tree details[data-fid]');
+  nodes.forEach(function (d) {
+    var id = d.getAttribute('data-fid');
+    if (openSet[id]) d.open = true;
+    if (d.open) openSet[id] = true;
+    d.addEventListener('toggle', function () {
+      if (d.open) { openSet[id] = true; } else { delete openSet[id]; }
+      try { localStorage.setItem(KEY, JSON.stringify(Object.keys(openSet))); } catch (e) {}
+    });
+  });
+  // Scroll the sidebar (not the page) so the current item is visible.
+  var side = document.getElementById('side');
+  var current = side && side.querySelector('a.on');
+  if (current) {
+    var top = current.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
+    if (top > side.clientHeight - 60) side.scrollTop = top - side.clientHeight / 3;
+  }
+
   // Warn before leaving an edit form with unsaved changes.
   var form = document.getElementById('watch-form');
   if (form) {

@@ -10,6 +10,7 @@ require __DIR__ . '/schema.php';
 require __DIR__ . '/images.php';
 require __DIR__ . '/markdown.php';
 require __DIR__ . '/transfer.php';
+require __DIR__ . '/folders.php';
 
 /* ---------- configuration and database ---------- */
 

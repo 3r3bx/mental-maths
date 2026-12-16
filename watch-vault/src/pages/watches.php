@@ -14,6 +14,7 @@ function page_list(): void
     $tag    = trim((string)($_GET['tag'] ?? ''));
     $sort   = (string)($_GET['sort'] ?? 'updated');
     $page   = max(1, (int)($_GET['page'] ?? 1));
+    $unfiled = ($_GET['folder'] ?? '') === 'none';
 
     $where = [];
     $args = [];
@@ -35,6 +36,9 @@ function page_list(): void
     if ($brand) {
         $where[] = 'w.brand_id = ?';
         $args[] = $brand;
+    }
+    if ($unfiled) {
+        $where[] = 'w.folder_id IS NULL';
     }
     if ($tag !== '') {
         $where[] = 'EXISTS (SELECT 1 FROM watch_tags wt JOIN tags t ON t.id = wt.tag_id WHERE wt.watch_id = w.id AND LOWER(t.name) = LOWER(?))';
@@ -66,17 +70,58 @@ function page_list(): void
     }
     $everything = array_sum($counts);
 
-    $link = function (array $change) use ($q, $status, $brand, $tag, $sort): string {
-        $p = array_merge(['p' => 'list', 'q' => $q, 'status' => $status, 'brand' => $brand ?: '', 'tag' => $tag, 'sort' => $sort === 'updated' ? '' : $sort], $change);
+    // Folders: matching ones when searching, the top level on the plain home page.
+    $folderRows = [];
+    $folderHeading = '';
+    if ($q !== '') {
+        $fw = [];
+        $fa = [];
+        foreach (preg_split('/\s+/', $q) as $term) {
+            $fw[] = "(name LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!')";
+            array_push($fa, like($term), like($term));
+        }
+        $folderRows = array_map('intval', array_column(all('SELECT id FROM folders WHERE ' . implode(' AND ', $fw) . ' ORDER BY name LIMIT 50', $fa), 'id'));
+        $folderHeading = 'Folders';
+    } elseif ($status === '' && !$brand && $tag === '' && !$unfiled && $page === 1) {
+        $folderRows = folder_children()[0] ?? [];
+        $folderHeading = 'Folders';
+    }
+
+    $link = function (array $change) use ($q, $status, $brand, $tag, $sort, $unfiled): string {
+        $p = array_merge(['p' => 'list', 'q' => $q, 'status' => $status, 'brand' => $brand ?: '', 'tag' => $tag, 'folder' => $unfiled ? 'none' : '', 'sort' => $sort === 'updated' ? '' : $sort], $change);
         return '?' . http_build_query(array_filter($p, fn($v) => $v !== '' && $v !== null));
     };
 
-    page_start($q !== '' ? "“$q”" : 'Collection', 'list');
+    page_start($q !== '' ? "“$q”" : ($unfiled ? 'Not in a folder' : 'All watches'), 'list');
+    $all = folders_all();
+    $counts = $folderRows ? folder_watch_counts() : [];
     ?>
+    <?php if ($folderRows): ?>
+      <section class="home-folders">
+        <h2><?= h($folderHeading) ?></h2>
+        <div class="folder-tiles">
+          <?php foreach ($folderRows as $fid): $path = folder_path($fid); $n = $counts[$fid] ?? 0; ?>
+            <a class="folder-tile" href="<?= folder_url($fid) ?>">
+              <?= icon_folder() ?>
+              <span>
+                <?php if (count($path) > 1): ?><span class="small muted"><?= h(implode(' › ', array_column(array_slice($path, 0, -1), 'name'))) ?></span><?php endif; ?>
+                <span class="folder-name"><?= h($all[$fid]['name']) ?></span>
+                <span class="small muted"><?= $n ?> watch<?= $n === 1 ? '' : 'es' ?></span>
+              </span>
+            </a>
+          <?php endforeach; ?>
+          <?php if ($q === ''): ?><a class="folder-tile add" href="?p=folder-new">+ New folder</a><?php endif; ?>
+        </div>
+      </section>
+    <?php elseif ($q === '' && $status === '' && !$brand && $tag === '' && !$unfiled && $everything > 0): ?>
+      <section class="home-folders">
+        <div class="tip"><strong>Organise with folders.</strong> Make a folder for a brand, then folders inside it for the models and references you're researching. Each folder is a page you can write. <a href="?p=folder-new">Make the first folder</a></div>
+      </section>
+    <?php endif; ?>
     <div class="list-head">
-      <h1><?= $q !== '' ? 'Results for “' . h($q) . '”' : 'Collection' ?></h1>
+      <h1><?= $q !== '' ? 'Results for “' . h($q) . '”' : ($unfiled ? 'Not in a folder' : 'All watches') ?></h1>
       <form class="sort" method="get">
-        <?php foreach (['p' => 'list', 'q' => $q, 'status' => $status, 'brand' => $brand ?: '', 'tag' => $tag] as $k => $v): if ($v !== '') : ?>
+        <?php foreach (['p' => 'list', 'q' => $q, 'status' => $status, 'brand' => $brand ?: '', 'tag' => $tag, 'folder' => $unfiled ? 'none' : ''] as $k => $v): if ($v !== '') : ?>
           <input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>">
         <?php endif; endforeach; ?>
         <label>Sort <select name="sort" data-autosubmit>
@@ -97,7 +142,7 @@ function page_list(): void
       </div>
       <?php if ($brands): ?>
       <form method="get" class="brand-filter">
-        <?php foreach (['p' => 'list', 'q' => $q, 'status' => $status, 'tag' => $tag, 'sort' => $sort === 'updated' ? '' : $sort] as $k => $v): if ($v !== '') : ?>
+        <?php foreach (['p' => 'list', 'q' => $q, 'status' => $status, 'tag' => $tag, 'folder' => $unfiled ? 'none' : '', 'sort' => $sort === 'updated' ? '' : $sort] as $k => $v): if ($v !== '') : ?>
           <input type="hidden" name="<?= h($k) ?>" value="<?= h($v) ?>">
         <?php endif; endforeach; ?>
         <select name="brand" data-autosubmit aria-label="Brand">
@@ -125,6 +170,8 @@ function page_list(): void
         <p>Add a watch: its photos, its specs, and what you know about its history.</p>
         <p><a class="btn" href="?p=new">+ Add your first watch</a></p>
       </div>
+    <?php elseif (!$rows && $folderRows && $q !== ''): ?>
+      <p class="muted">No watches match.</p>
     <?php elseif (!$rows): ?>
       <div class="empty"><h2>Nothing matches</h2><p><a href="?p=list">Show the whole collection</a></p></div>
     <?php else: ?>
@@ -181,8 +228,9 @@ function page_watch(): void
     $links = all('SELECT * FROM watch_links WHERE watch_id = ? ORDER BY id', [$id]);
     $brand = $w['brand_id'] ? one('SELECT id, name, country, founded FROM brands WHERE id = ?', [(int)$w['brand_id']]) : null;
 
-    page_start(watch_title($w), 'list');
+    page_start(watch_title($w), 'list', ['watch' => $id]);
     ?>
+    <?= $w['folder_id'] ? breadcrumb(folder_path((int)$w['folder_id'])) : '' ?>
     <article class="watch">
       <div class="watch-head">
         <div>
@@ -298,7 +346,7 @@ function page_edit(): void
             return;
         }
     } else {
-        $w = ['status' => 'research', 'tags' => [], 'brand' => (string)($_GET['brand'] ?? '')];
+        $w = ['status' => 'research', 'tags' => [], 'brand' => (string)($_GET['brand'] ?? ''), 'folder_id' => (int)($_GET['folder'] ?? 0)];
     }
     $suggest = function (string $col, array $preset): array {
         $used = array_column(all("SELECT DISTINCT $col AS v FROM watches WHERE $col IS NOT NULL AND $col <> '' ORDER BY $col LIMIT 200"), 'v');
@@ -316,7 +364,7 @@ function page_edit(): void
     $allTags = array_column(all('SELECT name FROM tags ORDER BY name'), 'name');
     $maxMb = min((int)config()['max_image_mb'], (int)floor(ini_bytes('upload_max_filesize') / 1048576) ?: 2);
 
-    page_start($id ? 'Edit ' . watch_title($w) : 'Add a watch', 'list');
+    page_start($id ? 'Edit ' . watch_title($w) : 'Add a watch', 'list', $id ? ['watch' => $id] : ['folder' => (int)$w['folder_id']]);
     ?>
     <div class="edit-head">
       <h1><?= $id ? 'Edit <span class="muted">' . h(watch_title($w)) . '</span>' : 'Add a watch' ?></h1>
@@ -333,6 +381,9 @@ function page_edit(): void
             <input name="brand" list="dl-brands" value="<?= h($w['brand'] ?? '') ?>" placeholder="e.g. Omega" autocomplete="off" <?= $id ? '' : 'autofocus' ?>>
           </label>
           <?php foreach (['model', 'reference', 'nickname', 'collection', 'year_from', 'year_to', 'limited_edition'] as $k) { echo field_input($k, watch_fields()[$k], $w, $suggest); } ?>
+          <label>Folder
+            <select name="folder"><?= folder_select_options((int)($w['folder_id'] ?? 0), 0, 'Not in a folder') ?></select>
+          </label>
           <label>Status
             <select name="status">
               <?php foreach (statuses() as $k => $label): ?>
@@ -507,6 +558,8 @@ function action_save(): void
 
     db()->beginTransaction();
     $data['brand_id'] = brand_id_for($brandName);
+    $folder = (int)post('folder');
+    $data['folder_id'] = $folder && isset(folders_all()[$folder]) ? $folder : null;
     $data['updated_at'] = now();
     if ($id) {
         $set = implode(', ', array_map(fn($k) => "$k = ?", array_keys($data)));
@@ -602,5 +655,5 @@ function action_delete(): void
         q('DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM watch_tags)');
         flash('Deleted ' . watch_title($w) . '.');
     }
-    redirect('?p=list');
+    redirect($w && $w['folder_id'] ? folder_url((int)$w['folder_id']) : '?p=list');
 }

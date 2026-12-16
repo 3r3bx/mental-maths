@@ -12,6 +12,7 @@ require __DIR__ . '/src/pages/auth.php';
 require __DIR__ . '/src/pages/watches.php';
 require __DIR__ . '/src/pages/brands.php';
 require __DIR__ . '/src/pages/settings.php';
+require __DIR__ . '/src/pages/folders.php';
 
 header('X-Frame-Options: SAMEORIGIN');
 header('X-Content-Type-Options: nosniff');
@@ -73,6 +74,9 @@ try {
         'img'      => 'serve_image',
         'export'   => 'export_download',
         'setup'    => fn() => redirect('?p=list'),
+        'folder'      => 'page_folder',
+        'folder-new'  => 'page_folder_edit',
+        'folder-edit' => 'page_folder_edit',
     ];
     $post = [
         'save'         => 'action_save',
@@ -82,6 +86,8 @@ try {
         'import'       => 'action_import',
         'password'     => 'action_password',
         'logout'       => 'action_logout',
+        'folder-save'   => 'action_folder_save',
+        'folder-delete' => 'action_folder_delete',
     ];
 
     if ($p === 'img' || $p === 'export') {

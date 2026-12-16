@@ -1,12 +1,18 @@
 # Watch Vault
 
-A personal "second brain" for watches: photos, specs, references, history, a timeline and sources for each watch, plus a write-up for each brand. Everything, **photos included**, is stored in a SQL database (SQLite or MySQL/MariaDB).
+A personal wiki for watches. Organise everything in a folder tree you make yourself, for example *Vacheron Constantin › Overseas › 4500V*. Each folder is a page you write, and each watch has photos, specs, references, history, a timeline and sources. Everything, **photos included**, is stored in a SQL database (SQLite or MySQL/MariaDB).
 
 It is plain PHP with no build step and no dependencies, so it runs on almost any web host: shared hosting, Apache, nginx, or a small VPS.
 
 ## What it does
 
-- **Collection**: a photo grid of every watch, with search across every field, history, timeline and photo captions. Filter by status (Research, Wishlist, In my collection, Previously owned), brand or tag, and sort by update date, brand or year.
+- **Folder tree**: always visible in a sidebar (a drawer on phones). Folders nest as deep as you like and hold watches and other folders.
+  - Each folder is also a **wiki page**: write what you know about that brand, model or reference.
+  - Add sub-folders right from a folder's page. Move a folder by changing its *Inside* setting.
+  - Deleting a folder keeps what was in it: its watches and sub-folders move up one level.
+  - The tree remembers which folders you left open.
+- **Wiki links**: type `[[Overseas]]` or `[[4500V|the current Overseas]]` in any text. It links to the folder, watch (by reference, model or nickname) or brand with that name. A link to something that doesn't exist yet is red, and clicking it creates that page.
+- **All watches**: a photo grid of every watch. Search covers every field, folder page, history, timeline and photo caption. Filter by status (Research, Wishlist, In my collection, Previously owned), brand or tag, and sort by update date, brand or year.
 - **Each watch** has:
   - photos: as many as you like, shown in a gallery and full screen, stored at full size, each with a caption and one marked as the main photo;
   - about 40 spec fields in groups: identity, movement, case, dial and strap, value, and "My watch" (serial number, purchase details, condition, box and papers);
@@ -15,7 +21,7 @@ It is plain PHP with no build step and no dependencies, so it runs on almost any
   - sources and references (articles, forum threads, catalogues);
   - tags.
 - **Brands**: each brand has a page with its country, founding year, website, history and all its watches.
-- **Back up or move**: one export file holds everything, photos included. Import it on another server, with either database.
+- **Back up or move**: one export file holds everything, folders and photos included. Import it on another server, with either database.
 - Password-protected, single user. Spec fields suggest values you've used before.
 
 ## Requirements
@@ -97,7 +103,7 @@ Then open http://localhost:8000.
   php bin/import.php /backups/watch-vault-2026-12-16.jsonl.gz
   ```
 
-- Import adds to what's already there. Watches that are already present are skipped, so importing the same file twice is safe.
+- Import adds to what's already there. Watches that are already present are skipped, so importing the same file twice is safe. A folder with the same name in the same place is treated as the same folder.
 - The export doesn't depend on the database, so you can also use it to move from SQLite to MySQL or back.
 - With SQLite, copying `data/watchvault.sqlite` is also a complete backup.
 
@@ -117,7 +123,8 @@ The database column is created automatically the next time the page loads. The n
 
 | Table | Holds |
 |---|---|
-| `watches` | One row per watch: status, summary, history, notes, and a column per spec field |
+| `folders` | The folder tree (`parent_id`) and each folder's page text |
+| `watches` | One row per watch: its folder, status, summary, history, notes, and a column per spec field |
 | `watch_images` | Each photo: the original file exactly as uploaded (`data`), a display copy (`medium`), a thumbnail (`thumb`), and its caption, size and type |
 | `watch_events` | Timeline entries |
 | `watch_links` | Sources and references |
